@@ -30,6 +30,26 @@ jobs:
           ref: main
           path: avacore-source
 
+      - name: Fix Persian voice discovery fallback
+        working-directory: avacore-source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/github/opscalehub/avacore/MainActivity.kt")
+          s = p.read_text()
+          old = '        val androidVoice: Voice? = engine.voices?.firstOrNull { it.name == voiceName }'
+          new = """        // Some Android/OEM TTS clients report an empty getVoices() list even
+        // though AvaCore is the selected engine and its service validates this voice.
+        // Construct the matching Voice descriptor as a fallback; the service's
+        // onIsValidVoiceName/onLoadVoice hooks remain the source of truth.
+        val androidVoice: Voice = engine.voices?.firstOrNull { it.name == voiceName }
+            ?: Voice(voiceName, java.util.Locale("fa", "IR"),
+                Voice.QUALITY_VERY_HIGH, Voice.LATENCY_NORMAL, false, mutableSetOf())"""
+          if old not in s:
+              raise SystemExit("Expected voice lookup line not found; refusing unsafe patch")
+          p.write_text(s.replace(old, new, 1))
+          PY
+
       - name: Download and bundle Persian voice + offline engine
         working-directory: avacore-source
         run: |
